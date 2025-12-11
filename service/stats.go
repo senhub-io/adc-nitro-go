@@ -39,12 +39,24 @@ func (c *NitroClient) FindAllStats(resourceType string) ([]map[string]interface{
 		log.Printf("[WARN] nitro-go: FindStats No %s type found", resourceType)
 		return nil, fmt.Errorf("[INFO] nitro-go: FindStats: No type of %s found", resourceType)
 	}
-	resources := data[resourceType].([]interface{})
-	ret := make([]map[string]interface{}, len(resources), len(resources))
-	for i, v := range resources {
-		ret[i] = v.(map[string]interface{})
+	
+	// Handle both array and singleton responses (fix for issue #35)
+	// Some resources like system, ns, ssl return a single object instead of an array
+	switch result := data[resourceType].(type) {
+	case []interface{}:
+		// Array response - multiple resources (e.g., lbvserver, service, servicegroup)
+		ret := make([]map[string]interface{}, len(result))
+		for i, v := range result {
+			ret[i] = v.(map[string]interface{})
+		}
+		return ret, nil
+	case map[string]interface{}:
+		// Singleton response - single resource (e.g., system, ns, ssl, hanode)
+		return []map[string]interface{}{result}, nil
+	default:
+		log.Printf("[ERROR] nitro-go: FindStats: Unexpected response type for %s", resourceType)
+		return nil, fmt.Errorf("[ERROR] nitro-go: FindStats: Unexpected response type for %s", resourceType)
 	}
-	return ret, nil
 }
 
 //FindStat returns the config of the supplied resource name and type if it exists
